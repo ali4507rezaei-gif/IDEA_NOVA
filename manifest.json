@@ -1,0 +1,33 @@
+
+{
+  "id": "./index.html",
+  "name": "NEBULA — Your Universe, Your Success",
+  "short_name": "NEBULA",
+  "description": "دستیار مدیریت امور درسی، تکالیف، امتحانات، پروژه‌ها و برنامه‌ریزی تحصیلی با تم فضایی و سیاه‌چاله",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#9255FF",
+  "background_color": "#080817",
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
