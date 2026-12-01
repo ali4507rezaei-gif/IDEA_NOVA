@@ -1,9 +1,8 @@
-
 {
   "id": "./index.html",
   "name": "NEBULA — Your Universe, Your Success",
   "short_name": "NEBULA",
-  "description": "دستیار مدیریت امور درسی، تکالیف، امتحانات، پروژه‌ها و برنامه‌ریزی تحصیلی با تم فضایی و سیاه‌چاله",
+  "description": "دستیار مدیریت تکالیف، امتحانات، پروژه‌ها، تقویم و برنامه‌ریزی تحصیلی",
   "lang": "fa",
   "dir": "rtl",
   "start_url": "./index.html",
