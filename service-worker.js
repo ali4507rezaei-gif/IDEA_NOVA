@@ -1,7 +1,7 @@
 
 /* IDEA NOVA Service Worker — GitHub Pages Ready */
 
-const CACHE_NAME = 'idea-nova-cache-v3';
+const CACHE_NAME = 'idea-nova-cache-v4';
 
 const CORE_ASSETS = [
   './',
