@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="manifest" href="/IDEA_NOVA/manifest.json">
   <meta name="theme-color" content="#060913" />
   <meta name="description" content="IDEA NOVA — سامانه هوشمند ایده‌پردازی، آزمایشگاه پروژه، مدیریت مسابقات و گزارش‌ساز دانش‌آموزی" />
   <title>IDEA NOVA | سامانه نوآوری و پژوهش دانش‌آموزی</title>
@@ -442,10 +441,81 @@
       activityLog: []
     };
 
+    // Dates are stored internally as Gregorian ISO (YYYY-MM-DD) for reliable
+    // sorting and arithmetic, but every date shown/entered by Persian users is Jalali.
+    const JALALI_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+    const JALALI_WEEKDAYS = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
+    const jalaliFormatter = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year:'numeric', month:'numeric', day:'numeric' });
+    const faNumberFormatter = new Intl.NumberFormat('fa-IR');
+
+    function localISODate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    function dateFromISO(value) {
+      const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? new Date(Number(m[1]), Number(m[2])-1, Number(m[3]), 12) : null;
+    }
+    function getJalaliParts(date) {
+      const parts = Object.fromEntries(jalaliFormatter.formatToParts(date).map(x => [x.type, x.value]));
+      return { year:Number(parts.year), month:Number(parts.month), day:Number(parts.day) };
+    }
+    function jalaliToISO(jy, jm, jd) {
+      jy=Number(jy); jm=Number(jm); jd=Number(jd);
+      if (!Number.isInteger(jy) || !Number.isInteger(jm) || !Number.isInteger(jd) || jm<1 || jm>12 || jd<1 || jd>31) return '';
+      // A Jalali year starts around March 20/21 of Gregorian year jy+621.
+      const start = new Date(jy+621, 2, 18, 12);
+      for (let i=0; i<375; i++) {
+        const candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate()+i, 12);
+        const j = getJalaliParts(candidate);
+        if (j.year===jy && j.month===jm && j.day===jd) return localISODate(candidate);
+      }
+      return '';
+    }
+    function normalizeDateDigits(value) {
+      return String(value || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    }
+    function jalaliInputToISO(value) {
+      const raw=normalizeDateDigits(value).trim();
+      if (!raw) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return dateFromISO(raw) ? raw : '';
+      const m=raw.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/);
+      if (!m) return '';
+      const iso=jalaliToISO(Number(m[1]),Number(m[2]),Number(m[3]));
+      if (!iso) return '';
+      const check=getJalaliParts(dateFromISO(iso));
+      return check.year===Number(m[1]) && check.month===Number(m[2]) && check.day===Number(m[3]) ? iso : '';
+    }
+    function formatJalaliDate(value, withMonthName=false) {
+      const d = value instanceof Date ? value : dateFromISO(value);
+      if (!d || Number.isNaN(d.getTime())) return value || '-';
+      const j=getJalaliParts(d);
+      return withMonthName
+        ? `${faNumberFormatter.format(j.day)} ${JALALI_MONTHS[j.month-1]} ${faNumberFormatter.format(j.year)}`
+        : `${faNumberFormatter.format(j.year)}/${faNumberFormatter.format(j.month).padStart(2,'۰')}/${faNumberFormatter.format(j.day).padStart(2,'۰')}`;
+    }
+    function formatJalaliInput(value) {
+      if (!value) return '';
+      const d=dateFromISO(value);
+      if (!d) return value;
+      const j=getJalaliParts(d);
+      return `${faNumberFormatter.format(j.year)}/${faNumberFormatter.format(j.month).padStart(2,'۰')}/${faNumberFormatter.format(j.day).padStart(2,'۰')}`;
+    }
+    function jalaliMonthLength(jy, jm) {
+      for (let day=31; day>=29; day--) if (jalaliToISO(jy,jm,day)) return day;
+      return 0;
+    }
+    function jalaliDayOffset(jy, jm) {
+      const first=dateFromISO(jalaliToISO(jy,jm,1));
+      return first ? (first.getDay()+1)%7 : 0; // Saturday-first
+    }
+    function dayDiffISO(target, base) {
+      const a=dateFromISO(target), b=dateFromISO(base);
+      return a && b ? Math.round((Date.UTC(a.getFullYear(),a.getMonth(),a.getDate())-Date.UTC(b.getFullYear(),b.getMonth(),b.getDate()))/86400000) : 0;
+    }
     function offsetDateStr(dayOffset) {
       const d = new Date();
       d.setDate(d.getDate() + dayOffset);
-      return d.toISOString().slice(0, 10);
+      return localISODate(d);
     }
 
     function generateDefaultAvatarSvg(name = 'IN') {
@@ -1723,13 +1793,13 @@
               ? `<p class="text-sm text-slate-400 py-6 text-center">${t('dash.noDeadlines')}</p>`
               : `<div class="space-y-2.5">
                   ${upcoming.slice(0, 4).map(c => {
-                    const diffDays = Math.ceil((new Date(c.deadline) - new Date(todayStr)) / (1000 * 60 * 60 * 24));
+                    const diffDays = dayDiffISO(c.deadline, todayStr);
                     const urgent = diffDays >= 0 && diffDays <= 7;
                     return `
                       <div class="p-3.5 rounded-xl bg-space-950/70 border ${urgent ? 'border-amber-400/40' : 'border-slate-800/90'} flex items-center justify-between gap-3">
                         <div class="min-w-0">
                           <div class="text-sm font-bold text-white truncate">${escapeHtml(c.name)}</div>
-                          <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(c.organizer || '')} • <span class="font-mono">${escapeHtml(c.deadline)}</span></div>
+                          <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(c.organizer || '')} • <span class="font-mono">${escapeHtml(formatJalaliDate(c.deadline, true))}</span></div>
                         </div>
                         <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
                           diffDays < 0
@@ -1761,7 +1831,7 @@
                 ${state.activities.slice(0, 6).map(act => `
                   <li class="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm">
                     <span class="text-slate-200">${escapeHtml(isFa ? (act.textFa || act.textEn) : (act.textEn || act.textFa))}</span>
-                    <span class="font-mono text-xs text-slate-400 shrink-0">${escapeHtml(act.time || '')}</span>
+                    <span class="font-mono text-xs text-slate-400 shrink-0">${escapeHtml(formatJalaliDate(act.time || '', true))}</span>
                   </li>
                 `).join('')}
               </ul>`
@@ -2372,26 +2442,27 @@
     function renderCalendarSection() {
       const fa = state.settings.lang === 'fa';
       const today = new Date();
-      const cursor = state.calendarCursor ? new Date(state.calendarCursor + 'T12:00:00') : today;
-      const y = cursor.getFullYear(), m = cursor.getMonth();
-      const monthTitle = new Intl.DateTimeFormat(fa ? 'fa-IR-u-ca-gregory' : 'en-US', {month:'long',year:'numeric'}).format(cursor);
-      const offset = (new Date(y,m,1).getDay()+6)%7;
-      const total = new Date(y,m+1,0).getDate();
-      const key = (yy,mm,dd) => `${yy}-${String(mm+1).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
-      const todayKey = key(today.getFullYear(),today.getMonth(),today.getDate());
+      const todayKey = localISODate(today);
+      const todayJ = getJalaliParts(today);
+      let cursorJ = state.calendarCursor ? normalizeDateDigits(state.calendarCursor).split('-').map(Number) : [todayJ.year,todayJ.month,1];
+      if (cursorJ.length !== 3 || !cursorJ[0] || cursorJ[1]<1 || cursorJ[1]>12) cursorJ=[todayJ.year,todayJ.month,1];
+      const jy=cursorJ[0], jm=cursorJ[1];
+      const monthTitle = `${JALALI_MONTHS[jm-1]} ${faNumberFormatter.format(jy)}`;
+      const offset = jalaliDayOffset(jy,jm);
+      const total = jalaliMonthLength(jy,jm);
       const selected = state.calendarSelectedDate || todayKey;
       const userEvents = novaCalendarEvents();
       const competitionEvents = (state.competitions || []).filter(c=>c.deadline).map(c=>({
         id:'competition-'+c.id, title:(fa?'مهلت مسابقه: ':'Competition: ')+(c.name||''), date:c.deadline, locked:true
       }));
       const events = [...userEvents,...competitionEvents];
-      const weekdays = fa ? ['دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه','یکشنبه'] : ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      const weekdays = fa ? JALALI_WEEKDAYS : ['Sat','Sun','Mon','Tue','Wed','Thu','Fri'];
       let cells = '';
       for(let i=0;i<offset;i++) cells += '<div class="min-h-20 rounded-xl border border-slate-800/40 bg-slate-950/20"></div>';
       for(let d=1;d<=total;d++){
-        const date=key(y,m,d), list=events.filter(e=>e.date===date);
+        const date=jalaliToISO(jy,jm,d), list=events.filter(e=>e.date===date);
         cells += `<button type="button" onclick="selectCalendarDate('${date}')" class="min-h-20 rounded-xl p-2 text-start border ${date===todayKey?'border-cyan-400 bg-cyan-400/10':'border-slate-800 bg-slate-950/40'} hover:border-purple-400">
-          <span class="text-xs font-bold text-slate-100">${new Intl.NumberFormat(fa?'fa-IR':'en-US').format(d)}</span>
+          <span class="text-xs font-bold text-slate-100">${faNumberFormatter.format(d)}</span>
           ${list.slice(0,2).map(e=>`<span class="block mt-1 truncate rounded px-1 py-0.5 text-[9px] bg-purple-500/20 text-purple-100">${escapeHtml(e.title||'')}</span>`).join('')}
           ${list.length>2?`<span class="text-[9px] text-slate-400">+${list.length-2}</span>`:''}
         </button>`;
@@ -2400,7 +2471,7 @@
       return `<div class="space-y-5">
         <section class="glass-card rounded-2xl p-4 sm:p-5">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div><h2 class="text-lg font-extrabold text-white">${fa?'تقویم هوشمند NOVA':'NOVA Smart Calendar'}</h2><p class="text-xs text-slate-400">${fa?'رویدادها و مهلت مسابقات را در اینجا ببین.':'View reminders and competition deadlines here.'}</p></div>
+            <div><h2 class="text-lg font-extrabold text-white">${fa?'تقویم هوشمند NOVA':'NOVA Smart Calendar'}</h2><p class="text-xs text-slate-400">${fa?'تقویم هجری شمسی؛ رویدادها و مهلت مسابقات را اینجا ببین.':'Persian Jalali calendar for reminders and competition deadlines.'}</p></div>
             <div class="flex items-center gap-2">
               <button type="button" onclick="shiftCalendar(-1)" class="px-3 py-2 rounded-lg bg-slate-800 text-white">‹</button>
               <span class="text-sm font-bold text-cyan-200">${monthTitle}</span>
@@ -2415,13 +2486,13 @@
           <form class="glass-card rounded-2xl p-5 space-y-3" onsubmit="addCalendarEvent(event)">
             <h3 class="font-bold text-white">${fa?'افزودن یادآوری':'Add reminder'}</h3>
             <input id="calendar-event-title" required maxlength="90" placeholder="${fa?'عنوان رویداد':'Event title'}" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
-            <input id="calendar-event-date" type="date" required value="${selected}" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white">
+            <input id="calendar-event-date" type="text" inputmode="numeric" autocomplete="off" required placeholder="${fa?'مثلاً ۱۴۰۵/۰۹/۱۱':'Jalali date: 1405/09/11'}" value="${formatJalaliInput(selected)}" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white jalali-date-input">
             <textarea id="calendar-event-note" rows="2" maxlength="300" placeholder="${fa?'توضیحات (اختیاری)':'Notes (optional)'}" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"></textarea>
             <button class="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold">${fa?'ذخیره رویداد':'Save event'}</button>
           </form>
           <section class="glass-card rounded-2xl p-5">
             <h3 class="font-bold text-white mb-3">${fa?'رویدادهای تاریخ انتخاب‌شده':'Selected date events'}</h3>
-            <p class="text-xs text-cyan-200 mb-3">${selected}</p>
+            <p class="text-xs text-cyan-200 mb-3">${escapeHtml(formatJalaliDate(selected,true))}</p>
             ${selectedEvents.length ? selectedEvents.map(e=>`<div class="flex justify-between gap-2 p-3 mb-2 rounded-xl bg-slate-950/60 border border-slate-800"><div class="text-sm text-slate-100">${escapeHtml(e.title||'')}${e.note?`<p class="text-xs text-slate-400 mt-1">${escapeHtml(e.note)}</p>`:''}</div>${!e.locked?`<button type="button" onclick="deleteCalendarEvent('${e.id}')" class="text-xs text-rose-300">${fa?'حذف':'Delete'}</button>`:''}</div>`).join('') : `<p class="text-sm text-slate-400">${fa?'برای این روز رویدادی ثبت نشده است.':'No events for this date.'}</p>`}
           </section>
         </div>
@@ -2431,27 +2502,32 @@
 
     function selectCalendarDate(date) { state.calendarSelectedDate=date; renderCurrentSection(); }
     function shiftCalendar(delta) {
-      const d=state.calendarCursor?new Date(state.calendarCursor+'T12:00:00'):new Date();
-      d.setDate(1); d.setMonth(d.getMonth()+delta);
-      state.calendarCursor=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
+      const todayJ=getJalaliParts(new Date());
+      let parts=state.calendarCursor ? normalizeDateDigits(state.calendarCursor).split('-').map(Number) : [todayJ.year,todayJ.month,1];
+      let jy=parts[0], jm=parts[1]+delta;
+      while(jm<1){jm+=12;jy--;}
+      while(jm>12){jm-=12;jy++;}
+      state.calendarCursor=`${jy}-${String(jm).padStart(2,'0')}-01`;
       renderCurrentSection();
     }
     function goCalendarToday() {
-      const d=new Date();
-      state.calendarCursor=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
-      state.calendarSelectedDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      const d=new Date(), j=getJalaliParts(d);
+      state.calendarCursor=`${j.year}-${String(j.month).padStart(2,'0')}-01`;
+      state.calendarSelectedDate=localISODate(d);
       renderCurrentSection();
     }
     function addCalendarEvent(event) {
       event.preventDefault();
       const title=(document.getElementById('calendar-event-title')?.value||'').trim();
-      const date=document.getElementById('calendar-event-date')?.value||'';
+      const jalaliDate=(document.getElementById('calendar-event-date')?.value||'').trim();
+      const date=jalaliInputToISO(jalaliDate);
       const note=(document.getElementById('calendar-event-note')?.value||'').trim();
-      if(!title || !date) return;
+      if(!title || !date) { showToast(state.settings.lang==='fa'?'تاریخ شمسی معتبر وارد کن؛ نمونه: ۱۴۰۵/۰۹/۱۱':'Enter a valid Jalali date, e.g. 1405/09/11.','error'); return; }
       const items=novaCalendarEvents();
       items.push({id:'event-'+Date.now(),title:sanitizeText(title),date,note:sanitizeText(note)});
       localStorage.setItem('nova_calendar_events',JSON.stringify(items));
-      state.calendarSelectedDate=date; state.calendarCursor=date.slice(0,7)+'-01';
+      const j=getJalaliParts(dateFromISO(date));
+      state.calendarSelectedDate=date; state.calendarCursor=`${j.year}-${String(j.month).padStart(2,'0')}-01`;
       renderCurrentSection();
       showToast(state.settings.lang==='fa'?'رویداد ذخیره شد.':'Event saved.','success');
     }
@@ -2943,15 +3019,15 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1">${t('comps.regStart')}</label>
-                <input id="comp-reg-start" type="date" value="${escapeHtml(editing?.regStart || '')}" class="w-full px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
+                <input id="comp-reg-start" type="text" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۱۱" value="${escapeHtml(formatJalaliInput(editing?.regStart || ''))}" class="w-full px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1">${t('comps.regEnd')}</label>
-                <input id="comp-reg-end" type="date" value="${escapeHtml(editing?.regEnd || '')}" class="w-full px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
+                <input id="comp-reg-end" type="text" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۱۱" value="${escapeHtml(formatJalaliInput(editing?.regEnd || ''))}" class="w-full px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-300 mb-1">${t('comps.deadline')} *</label>
-                <input id="comp-deadline" type="date" required value="${escapeHtml(editing?.deadline || '')}" class="w-full px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
+                <input id="comp-deadline" type="text" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۱۱" required value="${escapeHtml(formatJalaliInput(editing?.deadline || ''))}" class="w-full px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
               </div>
             </div>
 
@@ -2985,7 +3061,7 @@
             ${state.competitions.length === 0
               ? `<div class="glass-card rounded-2xl p-8 text-center text-sm text-slate-400">${isFa ? 'هنوز مسابقه‌ای ثبت نشده است.' : 'No competitions tracked yet.'}</div>`
               : state.competitions.map(c => {
-                  const diffDays = c.deadline ? Math.ceil((new Date(c.deadline) - new Date(todayStr)) / (1000 * 60 * 60 * 24)) : null;
+                  const diffDays = c.deadline ? dayDiffISO(c.deadline, todayStr) : null;
                   return `
                     <div class="glass-card rounded-2xl p-5 space-y-3">
                       <div class="flex items-start justify-between gap-3">
@@ -3015,8 +3091,8 @@
                       ${c.rules ? `<p class="text-xs text-slate-400 bg-space-950/70 p-2.5 rounded-xl border border-slate-800/80">${escapeHtml(c.rules)}</p>` : ''}
 
                       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs text-slate-400 font-mono">
-                        <span>${t('comps.regStart')}: ${escapeHtml(c.regStart || '-')} → ${escapeHtml(c.regEnd || '-')}</span>
-                        <span class="text-cyan-300 font-bold">${t('comps.deadline')}: ${escapeHtml(c.deadline || '-')}</span>
+                        <span>${t('comps.regStart')}: ${escapeHtml(formatJalaliDate(c.regStart, true))} → ${escapeHtml(formatJalaliDate(c.regEnd, true))}</span>
+                        <span class="text-cyan-300 font-bold">${t('comps.deadline')}: ${escapeHtml(formatJalaliDate(c.deadline, true))}</span>
                       </div>
 
                       <div class="flex items-center justify-end gap-2">
@@ -3052,12 +3128,15 @@
       const organizer = sanitizeText(document.getElementById('comp-org').value);
       const category = sanitizeText(document.getElementById('comp-cat').value);
       const topic = sanitizeText(document.getElementById('comp-topic').value);
-      const regStart = document.getElementById('comp-reg-start').value;
-      const regEnd = document.getElementById('comp-reg-end').value;
-      const deadline = document.getElementById('comp-deadline').value;
+      const regStartInput = document.getElementById('comp-reg-start').value;
+      const regEndInput = document.getElementById('comp-reg-end').value;
+      const deadlineInput = document.getElementById('comp-deadline').value;
+      const regStart = jalaliInputToISO(regStartInput);
+      const regEnd = jalaliInputToISO(regEndInput);
+      const deadline = jalaliInputToISO(deadlineInput);
       const status = document.getElementById('comp-status').value;
       const rules = sanitizeText(document.getElementById('comp-rules').value);
-      if (!name || !deadline) return;
+      if (!name || !deadline) { showToast(state.settings.lang==='fa'?'تاریخ مهلت را به‌صورت شمسی و معتبر وارد کن؛ نمونه: ۱۴۰۵/۰۹/۱۱':'Enter a valid Jalali deadline, e.g. 1405/09/11.','error'); return; }
 
       const isEdit = Boolean(state.editingCompetitionId);
       const comp = {
@@ -3182,7 +3261,7 @@
                         <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                           <input id="task-title-${tm.id}" type="text" placeholder="${escapeHtml(t('teams.taskTitle'))}" class="sm:col-span-2 px-3 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white" />
                           <input id="task-assignee-${tm.id}" type="text" placeholder="${escapeHtml(t('teams.assignee'))}" class="px-3 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white" />
-                          <input id="task-due-${tm.id}" type="date" class="px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
+                          <input id="task-due-${tm.id}" type="text" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۱۱" class="px-2.5 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white font-mono" />
                         </div>
                         <div class="flex justify-end">
                           <button type="button" onclick="addTeamTask('${tm.id}')" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-nova-purple to-nova-cyan text-white cursor-pointer">
@@ -3197,7 +3276,7 @@
                                 <input type="checkbox" ${tk.done ? 'checked' : ''} onchange="toggleTeamTask('${tm.id}', '${tk.id}')" class="rounded accent-nova-cyan w-4 h-4" />
                                 <div class="min-w-0">
                                   <div class="${tk.done ? 'line-through text-slate-500' : 'text-white font-semibold'} truncate">${escapeHtml(tk.title)}</div>
-                                  <div class="text-[11px] text-slate-400">${escapeHtml(tk.assignee || '-')} • <span class="font-mono">${escapeHtml(tk.dueDate || '-')}</span></div>
+                                  <div class="text-[11px] text-slate-400">${escapeHtml(tk.assignee || '-')} • <span class="font-mono">${escapeHtml(formatJalaliDate(tk.dueDate, true))}</span></div>
                                 </div>
                               </label>
                               <button type="button" onclick="deleteTeamTask('${tm.id}', '${tk.id}')" class="text-slate-500 hover:text-rose-400 cursor-pointer">✕</button>
@@ -3270,7 +3349,9 @@
       const tm = state.teams.find(t => t.id === teamId);
       const title = sanitizeText(document.getElementById(`task-title-${teamId}`)?.value || '');
       const assignee = sanitizeText(document.getElementById(`task-assignee-${teamId}`)?.value || '');
-      const dueDate = document.getElementById(`task-due-${teamId}`)?.value || '';
+      const dueDateInput = document.getElementById(`task-due-${teamId}`)?.value || '';
+      const dueDate = dueDateInput ? jalaliInputToISO(dueDateInput) : '';
+      if (dueDateInput && !dueDate) { showToast(state.settings.lang==='fa'?'تاریخ تحویل را شمسی و معتبر وارد کن.':'Enter a valid Jalali due date.','error'); return; }
       if (!tm || !title) return;
       tm.tasks = tm.tasks || [];
       tm.tasks.push({ id: uid('tk'), title, assignee, dueDate, done: false });
@@ -3508,7 +3589,7 @@
                     <h2 class="text-2xl font-extrabold text-white mt-1">${escapeHtml(proj.title)}</h2>
                     <p class="text-xs sm:text-sm text-slate-300 mt-1">${escapeHtml(state.profile.name)} — ${escapeHtml(state.profile.grade)}</p>
                   </div>
-                  <div class="text-xs text-slate-400 font-mono">${escapeHtml(proj.updatedAt || offsetDateStr(0))}</div>
+                  <div class="text-xs text-slate-400 font-mono">${escapeHtml(formatJalaliDate(proj.updatedAt || offsetDateStr(0), true))}</div>
                 </div>
 
                 ${linkedTeam
