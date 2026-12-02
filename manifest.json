@@ -1,25 +1,33 @@
+
 {
-  "name": "IDEA NOVA — Student Innovation &amp; Research Studio",
+  "id": "./",
+  "name": "IDEA NOVA",
   "short_name": "IDEA NOVA",
-  "description": "Space-themed student innovation, problem bank, Science Q&amp;A, smart calendar, discovery loop, project lab, competition tracker &amp; report studio.",
-  "start_url": "./index.html",
-  "scope": "./",
+  "description": "Space-themed student innovation, problem bank, Science Q&A, smart calendar, discovery loop, project lab, competition tracker and report studio.",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#060913",
-  "theme_color": "#060913",
-  "orientation": "any",
+  "orientation": "portrait",
+  "theme_color": "#100B2D",
+  "background_color": "#08051A",
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
-      "src": "./icon-192.svg",
+      "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.svg",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
