@@ -415,11 +415,14 @@
       demoSeeded: false
     };
 
+    const IDEA_NOVA_AI_ENDPOINT = 'https://idea-nova-ai.ali4507rezaei.workers.dev';
+
     const DEFAULT_AI_CONFIG = {
-      enabled: false,
-      endpoint: '',
-      model: 'gpt-4o-mini',
-      apiKey: ''
+      enabled: true,
+      endpoint: IDEA_NOVA_AI_ENDPOINT,
+      model: 'cloudflare-workers-ai',
+      apiKey: '',
+      contextHint: ''
     };
 
     const DEFAULT_PROFILE = {
@@ -1237,6 +1240,16 @@
       calendarCursor: null,
       calendarSelectedDate: null
     };
+
+    // Migrate older local AI settings to the secure Cloudflare Worker.
+    state.aiConfig = {
+      ...state.aiConfig,
+      enabled: true,
+      endpoint: IDEA_NOVA_AI_ENDPOINT,
+      model: 'cloudflare-workers-ai',
+      apiKey: ''
+    };
+    saveLs(LS_AI_CONFIG_KEY, state.aiConfig);
 
     if (!state.profile.avatar) {
       state.profile.avatar = generateDefaultAvatarSvg(state.profile.name);
@@ -2252,7 +2265,7 @@
               <div class="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h2 class="text-base sm:text-lg font-bold text-white">${escapeHtml(out.title)}</h2>
                 <span class="text-[11px] px-2.5 py-1 rounded-full bg-nova-purple/20 text-purple-200 border border-nova-purple/30">
-                  ${state.aiConfig.enabled && state.aiConfig.endpoint ? (isFa ? 'API متصل' : 'API Ready') : (isFa ? 'مربی داخلی' : 'Built-in Coach')}
+                  ${isFa ? 'اتصال امن Cloudflare' : 'Cloudflare AI Worker'}
                 </span>
               </div>
               <ul class="space-y-3">
@@ -2266,33 +2279,13 @@
             </div>
           </div>
 
-          <!-- Future External API Config Accordion -->
-          <details class="glass-card rounded-2xl p-5">
-            <summary class="text-sm font-bold text-slate-200 cursor-pointer select-none">${t('ai.apiSettings')}</summary>
-            <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-800">
-              <div>
-                <label class="block text-xs text-slate-400 mb-1">Endpoint URL</label>
-                <input id="ai-api-endpoint" type="url" value="${escapeHtml(state.aiConfig.endpoint || '')}" placeholder="https://api.example.com/v1/chat" class="w-full px-3 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-400 mb-1">Model</label>
-                <input id="ai-api-model" type="text" value="${escapeHtml(state.aiConfig.model || 'gpt-4o-mini')}" class="w-full px-3 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-400 mb-1">API Key (LocalStorage)</label>
-                <input id="ai-api-key" type="password" value="${escapeHtml(state.aiConfig.apiKey || '')}" placeholder="sk-..." class="w-full px-3 py-2 rounded-xl bg-space-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div class="sm:col-span-3 flex items-center justify-between pt-2">
-                <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                  <input id="ai-api-enabled" type="checkbox" ${state.aiConfig.enabled ? 'checked' : ''} class="rounded accent-nova-purple" />
-                  <span>${isFa ? 'فعال‌سازی پیکربندی API خارجی' : 'Enable external API configuration'}</span>
-                </label>
-                <button type="button" onclick="saveAiApiConfig()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-nova-aqua border border-nova-cyan/30 cursor-pointer">
-                  ${t('ai.saveApiBtn')}
-                </button>
-              </div>
-            </div>
-          </details>
+          <div class="glass-card rounded-2xl p-4 border border-emerald-500/20 bg-emerald-500/5">
+            <p class="text-xs sm:text-sm text-emerald-100 leading-relaxed">
+              ${isFa
+                ? 'هوش مصنوعی از طریق سرور امن Cloudflare متصل است. هیچ کلید API در این فایل یا مرورگر ذخیره نمی‌شود.'
+                : 'AI is connected through a secure Cloudflare Worker. No API key is stored in this HTML file or browser.'}
+            </p>
+          </div>
         </div>
       `;
     }
@@ -2469,66 +2462,100 @@
     async function runIdeaAi() {
       const probVal = document.getElementById('ai-problem-input')?.value || '';
       const ctxVal = document.getElementById('ai-context-input')?.value || '';
+      const isFa = state.settings.lang === 'fa';
 
-      // Q&A mode: try the configured AI endpoint first, then use the offline science knowledge pack.
-      if (state.aiMode === 'qa' && (!probVal.trim())) {
-        showToast(state.settings.lang === 'fa' ? 'اول سؤال خود را بنویس.' : 'Please enter a question first.', 'info');
+      if (!probVal.trim()) {
+        showToast(isFa ? 'اول سؤال یا مسئله خود را بنویس.' : 'Please enter a question or problem first.', 'info');
         return;
       }
-      if (state.aiConfig.enabled && state.aiConfig.endpoint) {
-        try {
-          const resp = await fetch(state.aiConfig.endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(state.aiConfig.apiKey ? { 'Authorization': `Bearer ${state.aiConfig.apiKey}` } : {})
-            },
-            body: JSON.stringify({
-              model: state.aiConfig.model || 'gpt-4o-mini',
-              mode: state.aiMode,
-              question: state.aiMode === 'qa' ? sanitizeText(probVal) : undefined,
-              problem: sanitizeText(probVal),
-              context: state.aiMode === 'qa'
-                ? (state.settings.lang === 'fa' ? 'به فارسی ساده و دقیق جواب بده؛ تعریف، مثال روزمره، نکته مهم و یک پرسش تمرینی ارائه کن. اگر مطمئن نیستی، صریح بگو.' : 'Answer clearly with a definition, everyday example, key point, and one practice question. Admit uncertainty.')
-                : sanitizeText(ctxVal)
-            })
-          });
-          if (resp.ok) {
-            const data = await resp.json();
-            if (data && (Array.isArray(data.points) || typeof data.reply === 'string')) {
-              state.aiOutput = {
-                title: data.title || t('ai.modes.' + state.aiMode),
-                points: Array.isArray(data.points) ? data.points : [String(data.reply)]
-              };
-              await awardXp(15, 'دریافت راهنمایی از IDEA AI', 'Used IDEA AI coach');
-              renderCurrentSection();
-              return;
-            }
-          }
-        } catch {
-          showToast(state.settings.lang === 'fa' ? 'اتصال API خارجی در دسترس نبود؛ از مربی داخلی استفاده شد.' : 'External API unreachable; used built-in coach.', 'info');
-        }
+
+      const button = document.querySelector('button[onclick="runIdeaAi()"]');
+      if (button) {
+        button.disabled = true;
+        button.dataset.originalText = button.textContent;
+        button.textContent = isFa ? 'در حال دریافت پاسخ...' : 'Getting answer...';
       }
 
-      state.aiOutput = state.aiMode === 'qa'
-        ? buildOfflineQaAnswer(probVal)
-        : buildGroundedAiGuidance(state.aiMode, probVal, ctxVal);
-      await awardXp(15, state.aiMode === 'qa' ? 'پرسش علمی از IDEA AI' : 'دریافت راهنمایی از IDEA AI', 'Used IDEA AI coach');
-      renderCurrentSection();
-      setTimeout(() => {
-        if (document.getElementById('ai-problem-input')) document.getElementById('ai-problem-input').value = probVal;
-        if (document.getElementById('ai-context-input')) document.getElementById('ai-context-input').value = ctxVal;
-      }, 20);
+      try {
+        const resp = await fetch(IDEA_NOVA_AI_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: sanitizeText(probVal),
+            problem: sanitizeText(probVal),
+            context: [
+              `Mode: ${state.aiMode}`,
+              ctxVal ? `Additional context: ${sanitizeText(ctxVal)}` : '',
+              state.aiMode === 'qa'
+                ? (isFa
+                    ? 'به فارسی ساده و دقیق پاسخ بده؛ تعریف، مثال روزمره، نکته مهم و یک پرسش تمرینی ارائه کن.'
+                    : 'Answer clearly with a definition, everyday example, key point, and one practice question.')
+                : (isFa
+                    ? 'در نقش مربی نوآوری دانش‌آموزی راهنمایی کن. پاسخ را مرحله‌بندی کن و نکات ایمنی را رعایت کن.'
+                    : 'Act as a student innovation coach. Structure the guidance into useful steps and include safety considerations.')
+            ].filter(Boolean).join('\n')
+          })
+        });
+
+        let data = {};
+        try { data = await resp.json(); } catch (_) {}
+
+        if (!resp.ok) {
+          const detail = data.error || `HTTP ${resp.status}`;
+          throw new Error(detail);
+        }
+
+        if (!data || typeof data.reply !== 'string' || !data.reply.trim()) {
+          throw new Error('Empty AI response');
+        }
+
+        state.aiOutput = {
+          title: state.aiMode === 'qa'
+            ? (isFa ? 'پاسخ IDEA NOVA' : 'IDEA NOVA answer')
+            : t('ai.modes.' + state.aiMode),
+          points: [data.reply.trim()]
+        };
+
+        await awardXp(15, 'دریافت پاسخ از IDEA NOVA AI', 'Used IDEA NOVA AI');
+        renderCurrentSection();
+        setTimeout(() => {
+          const problemInput = document.getElementById('ai-problem-input');
+          const contextInput = document.getElementById('ai-context-input');
+          if (problemInput) problemInput.value = probVal;
+          if (contextInput) contextInput.value = ctxVal;
+        }, 20);
+      } catch (error) {
+        console.error('IDEA NOVA AI connection error:', error);
+        showToast(
+          isFa
+            ? 'اتصال هوش مصنوعی برقرار نشد. اتصال اینترنت و فعال‌بودن Worker را بررسی کن؛ پاسخ آفلاین نمایش داده می‌شود.'
+            : 'Could not connect to AI. Check your internet and Worker deployment; showing the offline answer.',
+          'warning'
+        );
+
+        state.aiOutput = state.aiMode === 'qa'
+          ? buildOfflineQaAnswer(probVal)
+          : buildGroundedAiGuidance(state.aiMode, probVal, ctxVal);
+
+        await awardXp(15, 'راهنمایی آفلاین IDEA NOVA', 'Used IDEA NOVA offline coach');
+        renderCurrentSection();
+
+        setTimeout(() => {
+          const problemInput = document.getElementById('ai-problem-input');
+          const contextInput = document.getElementById('ai-context-input');
+          if (problemInput) problemInput.value = probVal;
+          if (contextInput) contextInput.value = ctxVal;
+        }, 20);
+      } finally {
+        const currentButton = document.querySelector('button[onclick="runIdeaAi()"]');
+        if (currentButton) {
+          currentButton.disabled = false;
+          currentButton.textContent = currentButton.dataset.originalText ||
+            (isFa ? 'تولید پاسخ' : 'Generate answer');
+        }
+      }
     }
 
-    function saveAiApiConfig() {
-      state.aiConfig.endpoint = sanitizeText(document.getElementById('ai-api-endpoint')?.value || '');
-      state.aiConfig.model = sanitizeText(document.getElementById('ai-api-model')?.value || 'gpt-4o-mini');
-      state.aiConfig.apiKey = (document.getElementById('ai-api-key')?.value || '').trim();
-      state.aiConfig.enabled = Boolean(document.getElementById('ai-api-enabled')?.checked);
-      saveLs(LS_AI_CONFIG_KEY, state.aiConfig);
-      showToast(state.settings.lang === 'fa' ? 'تنظیمات API ذخیره شد.' : 'API configuration saved.', 'success');
-    }
 
     /* =========================================================================
        Section 4: PROJECT LAB
