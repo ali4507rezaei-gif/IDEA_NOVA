@@ -1,25 +1,33 @@
+
 {
-  "name": "IDEA NOVA — Student Innovation & Research Studio",
+  "id": "./",
+  "name": "IDEA NOVA",
   "short_name": "IDEA NOVA",
-  "description": "Space-themed student innovation, problem bank, IDEA AI coach, project lab, competition tracker, team builder & report studio.",
-  "start_url": "./index.html",
+  "description": "برنامه هوشمند مدیریت درس‌ها، تکالیف، امتحانات و یادگیری با هوش مصنوعی",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#060913",
-  "theme_color": "#060913",
-  "orientation": "any",
+  "orientation": "portrait",
+  "background_color": "#08051A",
+  "theme_color": "#100B2D",
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
-      "src": "./icon-192.svg",
+      "src": "./icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.svg",
+      "src": "./icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
