@@ -1,13 +1,13 @@
 
 {
-  "id": "./",
+  "id": "/IDEA_NOVA/",
   "name": "IDEA NOVA",
   "short_name": "IDEA NOVA",
   "description": "Space-themed student innovation, problem bank, Science Q&A, smart calendar, discovery loop, project lab, competition tracker and report studio.",
   "lang": "fa",
   "dir": "rtl",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/IDEA_NOVA/",
+  "scope": "/IDEA_NOVA/",
   "display": "standalone",
   "orientation": "portrait",
   "theme_color": "#100B2D",
@@ -18,13 +18,13 @@
   ],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "https://ali4507rezaei-gif.github.io/IDEA_NOVA/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "https://ali4507rezaei-gif.github.io/IDEA_NOVA/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
